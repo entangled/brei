@@ -6,7 +6,7 @@ import asyncio
 
 from .errors import CyclicWorkflowError
 from .logging import logger
-from .result import Failure, Result, Ok, DependencyFailure, MissingFailure
+from .result import Failure, Result, Ok, DependencyFailure, MissingFailure, SkippedFailure
 
 log = logger()
 
@@ -83,6 +83,14 @@ class LazyDB[T, TaskT: Lazy]:
 
     tasks: list[TaskT] = field(default_factory=list)
     index: dict[T, TaskT] = field(default_factory=dict)
+    keep_going: bool = True
+    _failed: bool = field(default=False, init=False)
+
+    def check_keep_going(self):
+        """Raise `SkippedFailure` if a task has failed before and we're not
+        supposed to keep going."""
+        if self._failed and not self.keep_going:
+            raise SkippedFailure()
 
     async def run(self, t: T, **kwargs) -> Result[Any]:
         """Run the task that creates `t`, if it hasn't run yet. Keyword
@@ -110,7 +118,14 @@ class LazyDB[T, TaskT: Lazy]:
         current = task
         while True:
             await self._run_deps(task, current.requires, **kwargs)
-            value = await current.run(**kwargs)
+            self.check_keep_going()
+            try:
+                value = await current.run(**kwargs)
+            except SkippedFailure:
+                raise
+            except Failure:
+                self._failed = True
+                raise
             if not isinstance(value, Lazy):
                 return value
             current = value

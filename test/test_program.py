@@ -387,3 +387,40 @@ async def test_list_variable_errors(tmp_path, workflow, message):
         with pytest.raises(HelpfulUserError, match=message):
             db = await resolve_tasks(Program.read(src))
             await db.run(Path("x.txt"), db=db)
+
+
+keep_going_toml = """
+[[task]]
+name = "fail"
+runner = "bash"
+script = "sleep 0.1; exit 3"
+
+[[task]]
+name = "slow"
+runner = "bash"
+script = "sleep 0.5"
+
+[[task]]
+stdout = "after.txt"
+requires = ["#slow"]
+runner = "bash"
+script = "echo after"
+
+[[task]]
+name = "all"
+requires = ["#fail", "after.txt"]
+"""
+
+
+@pytest.mark.parametrize("keep_going", [True, False])
+@pytest.mark.asyncio
+async def test_keep_going(tmp_path, keep_going):
+    with chdir(tmp_path):
+        src = Path("brei.toml")
+        src.write_text(keep_going_toml)
+        db = await resolve_tasks(Program.read(src))
+        db.keep_going = keep_going
+
+        result = await db.run(Phony("all"), db=db)
+        assert not result
+        assert Path("after.txt").exists() == keep_going

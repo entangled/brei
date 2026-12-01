@@ -30,6 +30,14 @@ class DependencyFailure[T](Failure):
     def __str__(self):
         return "\n".join(f"{key} -> {fail}" for key, fail in self.dependencies.items())
 
+
+class SkippedFailure(Failure):
+    """A task was not run, because another task failed and we're not
+    supposed to keep going."""
+    def __str__(self):
+        return "Not run, because another task failed."
+
+
 @dataclass
 class Ok[R]:
     value: R

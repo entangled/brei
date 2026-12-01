@@ -23,12 +23,16 @@ log = logger()
 
 
 async def main(
-    program: Program, target_strs: list[str], force_run: bool, throttle: int | None
-):
+    program: Program, target_strs: list[str], force_run: bool, throttle: int | None,
+    keep_going: bool = False
+) -> bool:
+    """Run the given targets. Returns `True` if all targets were built
+    successfully."""
     db = await resolve_tasks(program, history_path=Path(".brei_history"))
     if throttle:
         db.throttle = asyncio.Semaphore(throttle)
     db.force_run = force_run
+    db.keep_going = keep_going
 
     with db.persistent_history():
         results: list[Result[Any]] = await asyncio.gather(*(db.run(Phony(t), db=db) for t in target_strs))
@@ -39,6 +43,8 @@ async def main(
             if not r:
                 msg = textwrap.indent(str(r), "| ")
                 log.error(msg)
+        return False
+    return True
 
 
 def read_program(input_file: str | None) -> Program:
@@ -84,6 +90,7 @@ def read_program(input_file: str | None) -> Program:
 )
 @click.option("-B", "--force-run", is_flag=True, help="rebuild all dependencies")
 @click.option("-j", "--jobs", type=int, help="limit number of concurrent jobs")
+@click.option("-k", "--keep-going", is_flag=True, help="keep going when a job fails")
 @click.option("-v", "--version", is_flag=True, help="print version number and exit")
 @click.option("--list-runners", is_flag=True, help="show default configured runners")
 @click.option("--debug", is_flag=True, help="more verbose logging")
@@ -93,6 +100,7 @@ def brei(
     input_file: str | None = None,
     force_run: bool = False,
     jobs: int | None = None,
+    keep_going: bool = False,
     version: bool = False,
     list_runners: bool = False,
     debug: bool = False
@@ -124,9 +132,12 @@ def brei(
 
     configure_logger(debug)
     try:
-        asyncio.run(main(program, list(targets), force_run, jobs))
+        success = asyncio.run(main(program, list(targets), force_run, jobs, keep_going))
     except UserError as e:
         log.error(f"Failed: {e}")
+        sys.exit(1)
+    if not success:
+        sys.exit(1)
 
 
 def cli():

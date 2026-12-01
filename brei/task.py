@@ -230,6 +230,7 @@ class Task(Lazy[Path | Phony | Variable, str | list[str] | None]):
             return b""
 
         async with db.throttle or nullcontext():
+            db.check_keep_going()
             proc = await create_subprocess_exec(
                 *command,
                 stdin=stdin,
