@@ -392,19 +392,26 @@ async def test_list_variable_errors(tmp_path, workflow, message):
 keep_going_toml = """
 [[task]]
 name = "fail"
-runner = "bash"
-script = "sleep 0.1; exit 3"
+runner = "python"
+script = '''
+import sys, time
+time.sleep(0.1)
+sys.exit(3)
+'''
 
 [[task]]
 name = "slow"
-runner = "bash"
-script = "sleep 0.5"
+runner = "python"
+script = '''
+import time
+time.sleep(0.5)
+'''
 
 [[task]]
 stdout = "after.txt"
 requires = ["#slow"]
-runner = "bash"
-script = "echo after"
+runner = "python"
+script = "print('after')"
 
 [[task]]
 name = "all"
